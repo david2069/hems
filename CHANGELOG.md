@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.4] — 2026-12-01
+
+### Changed
+- `billing.bill`: an interval charge's formula says how many kWh had no price: "6.000 kWh
+  with no price" when none did (was "0.000 kWh × prices (0 intervals)"), else "… ,
+  3.000 kWh with no price" after the priced part. A dynamic plan billed without a
+  `PriceBook` for its intervals shows this.
+
 ## [0.3.3] — 2026-12-01
 
 ### Fixed

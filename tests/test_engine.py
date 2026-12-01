@@ -309,3 +309,21 @@ def test_a_dynamic_profile_prices_from_the_series():
                                                       "dynamic": {"source": "nem", "region": "NSW1"}}})
     assert nem["tariffs"][0]["price_source"] == {"kind": "series", "provider": "aemo",
                                                  "region": "NSW1", "settlement_interval_min": 5}
+
+
+def test_energy_with_no_price_says_so():
+    """A dynamic plan billed without prices for its intervals: the line says the kWh had no
+    price, not "0.000 kWh × prices (0 intervals)"."""
+    plan = profile_v1.from_tariff_profile({"name": "Amber", "timezone": "Australia/Sydney",
+                                           "pricing": {"kind": "dynamic", "dynamic": {"source": "ha"}}})
+    start = loc(2026, 12, 1, 0, 0)
+    out = billing.bill(plan, {"general": ivs(start, 12, kwh_in=0.5)}, start, loc(2026, 12, 2, 0, 0))
+    energy = next(x for x in out["line_items"] if x["charge_id"] == "energy")
+    assert (energy["amount"], energy["formula"]) == (0.0, "6.000 kWh with no price")
+    book = PriceBook("amber")
+    book.add([{"start": int(start.timestamp()), "duration_s": 1800, "import": 0.3, "kind": "actual"}])
+    book.add([{"start": int(start.timestamp()) + 1800, "duration_s": 1800, "import": None}])
+    out = billing.bill(plan, {"general": ivs(start, 12, kwh_in=0.5)}, start, loc(2026, 12, 2, 0, 0),
+                       prices=book)
+    energy = next(x for x in out["line_items"] if x["charge_id"] == "energy")
+    assert energy["formula"] == "3.000 kWh × $0.30, 3.000 kWh with no price"
