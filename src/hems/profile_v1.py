@@ -5,6 +5,10 @@ rates, a tariff-wide default rate (a number or a tier ladder), optional demand, 
 bonus and export charge windows, and fixed charges. It becomes a plan with a ``general``
 tariff (buy) and, when anything is paid or charged for export, an ``export`` tariff. The
 original profile is kept under ``x-tariff-profile-v1`` so nothing is lost.
+
+A dynamic profile (``pricing.kind: dynamic``) has no rates of its own: both tariffs are
+priced from a price series (``basis: series``), so a ``PriceBook`` passed to billing or
+dispatch supplies the import and export prices.
 """
 from __future__ import annotations
 
@@ -15,6 +19,8 @@ PROFILE_TYPE = "franklinwh-bridge/tariff-profile"
 _FIXED = {"daily": ("per_day", 1.0), "weekly": ("per_day", 1 / 7.0),
           "monthly": ("per_month", 1.0), "quarterly": ("per_month", 1 / 3.0),
           "annual": ("per_year", 1.0)}
+# The profile's dynamic source → OUTUS price-series provider and its settlement interval.
+_SERIES = {"nem": ("aemo", 5), "ha": ("ha_entity", 30)}
 
 
 def _days(days: list | None, out: dict) -> None:
@@ -65,6 +71,15 @@ def _flat_or_tiers(value: Any) -> tuple[float | None, list[dict] | None]:
     return None, None
 
 
+def _series_source(dyn: dict) -> dict:
+    provider, minutes = _SERIES.get(dyn.get("source") or "", (dyn.get("source") or "unknown", 30))
+    out = {"kind": "series", "provider": provider}
+    if dyn.get("region"):
+        out["region"] = dyn["region"]
+    out["settlement_interval_min"] = minutes
+    return out
+
+
 def from_tariff_profile(doc: dict) -> dict:
     """A v1 tariff-profile document (or its inner ``profile``) → an OUTUS plan."""
     p = doc.get("profile", doc) if doc.get("type") == PROFILE_TYPE else doc
@@ -73,10 +88,14 @@ def from_tariff_profile(doc: dict) -> dict:
     default = pr.get("default_rate") or {}
     general: list[dict] = []
     export: list[dict] = []
+    dynamic = pr.get("kind") == "dynamic"
 
     buy_flat, buy_tiers = _flat_or_tiers(default.get("buy"))
     tou_buy = _tou(seasons, "buy")
-    if tou_buy or buy_flat is not None:
+    if dynamic:
+        general.append({"id": "energy", "label": "Energy", "class": "interval", "basis": "series",
+                        "unit": "kWh"})
+    elif tou_buy or buy_flat is not None:
         rates = tou_buy + ([{"rate": buy_flat}] if buy_flat is not None else [])
         general.append({"id": "energy", "label": "Energy", "class": "interval", "basis": "per_unit",
                         "unit": "kWh", "rates": rates})
@@ -95,7 +114,10 @@ def from_tariff_profile(doc: dict) -> dict:
 
     sell_flat, _ = _flat_or_tiers(default.get("sell"))
     tou_sell = _tou(seasons, "sell")
-    if tou_sell or sell_flat is not None:
+    if dynamic:
+        export.append({"id": "feed_in", "label": "Feed-in credit", "class": "interval",
+                       "basis": "series", "direction": "export", "effect": "credit", "unit": "kWh"})
+    elif tou_sell or sell_flat is not None:
         rates = tou_sell + ([{"rate": sell_flat}] if sell_flat is not None else [])
         export.append({"id": "feed_in", "label": "Feed-in credit", "class": "interval",
                        "basis": "per_unit", "direction": "export", "effect": "credit", "unit": "kWh",
@@ -121,12 +143,14 @@ def from_tariff_profile(doc: dict) -> dict:
                         "rate": round(float(f["rate"]) * k * (1 + float(f.get("tax_rate") or 0.0)), 6),
                         "unit": basis.removeprefix("per_")})
 
+    source = _series_source(pr.get("dynamic") or {}) if dynamic else {"kind": "static"}
     tariffs = []
     if general:
         tariffs.append({"id": "general", "name": "General", "applies_to": "general",
-                        "price_source": {"kind": "static"}, "charges": general})
+                        "price_source": source, "charges": general})
     if export:
-        tariffs.append({"id": "export", "name": "Export", "applies_to": "export", "charges": export})
+        tariffs.append({"id": "export", "name": "Export", "applies_to": "export", "charges": export}
+                       | ({"price_source": source} if dynamic else {}))
     plan: dict[str, Any] = {
         "type": "outus/plan", "version": 1,
         "name": p.get("name") or "Imported plan",

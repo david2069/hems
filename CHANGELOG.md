@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.3.3] — 2026-12-01
+
+### Fixed
+- `profile_v1.from_tariff_profile`: a dynamic profile (`pricing.kind: dynamic`, no seasons or
+  default rate) became a plan with no tariffs, so `dispatch.step_prices` ignored a `PriceBook`
+  and priced every step at 0 (#7). It now has import and export tariffs priced from the series
+  (`basis: series`; provider `aemo` every 5 min for AusNEM, `ha_entity` every 30 min for Home
+  Assistant); its fixed, demand and export charges still apply. `plan_facts` reports it as
+  dynamic. Without a `PriceBook` its energy is unpriced, as for any series tariff.
+
+### Added
+- `dispatch.step_prices`: each step has `price_kind`, where its import price came from: the
+  series' kind (`forecast`, `actual`, or `estimate` when the last price is carried forward),
+  `static` for the plan's own rates, `missing` when a series has no price.
+
 ## [0.3.2] — 2026-11-25
 
 ### Added
