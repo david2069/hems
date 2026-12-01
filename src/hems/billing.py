@@ -148,11 +148,15 @@ def _interval_lines(plan: dict, ledger: dict[str, list[dict]], tz: ZoneInfo,
                 continue
             unit = c.get("unit") or "kWh"
             one_rate = next(iter(rates_seen)) if len(rates_seen) == 1 else None
-            if one_rate is not None:
+            if qty <= 0:
+                formula = f"{_fmt(unpriced, 3)} {unit} with no price"
+            elif one_rate is not None:
                 formula = f"{_fmt(qty, 3)} {unit} × ${_rate(one_rate)}"
             else:
                 what = "prices" if c["basis"] != "per_unit" else "TOU rates"
                 formula = f"{_fmt(qty, 3)} {unit} × {what} ({n:,} intervals)"
+            if qty > 0 and unpriced:
+                formula += f", {_fmt(unpriced, 3)} {unit} with no price"
             inputs: dict[str, Any] = {f"{b}_{unit}": round(v, 3) for b, v in bands.items()}
             if unpriced:
                 inputs["unpriced_" + unit] = round(unpriced, 3)
