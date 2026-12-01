@@ -199,15 +199,17 @@ def step_prices(plan: dict, start_ts: float, n: int, step_s: int = 1800,
                 ) -> list[dict]:
     """Per step: the import price (all import interval charges), the export value (credits
     less export charges, including an export charge's window; its free band is ignored, so
-    the penalty is conservative), the band, and the demand rate ($/kW) when a demand charge's
-    window covers the step."""
+    the penalty is conservative), the band, the demand rate ($/kW) when a demand charge's
+    window covers the step, and ``price_kind``: where the import price came from (the price
+    series' kind, e.g. ``forecast`` or ``estimate`` when carried forward; ``static`` for the
+    plan's own rates; ``missing`` when a series has no price)."""
     tz = ZoneInfo(plan.get("timezone") or "UTC")
     out = []
     for i in range(n):
         ts = start_ts + i * step_s
         local = dt.datetime.fromtimestamp(ts, tz)
         imp = exp = demand = 0.0
-        band = None
+        band = kind = None
         for t, c in _all_charges(plan):
             if t.get("applies_to") in ("controlled_load", "ev"):
                 continue
@@ -215,7 +217,9 @@ def step_prices(plan: dict, start_ts: float, n: int, step_s: int = 1800,
                 continue
             export = _direction(t, c) == "export"
             if c.get("class") == "interval":
-                rate, b, _kind = _interval_rate(t, c, local, ts, prices, is_holiday)
+                rate, b, k = _interval_rate(t, c, local, ts, prices, is_holiday)
+                if not export:
+                    kind = kind if kind not in (None, "static") else k
                 if rate is None:
                     continue
                 if export:
@@ -228,7 +232,8 @@ def step_prices(plan: dict, start_ts: float, n: int, step_s: int = 1800,
             elif export and c.get("basis") == "excess_over_free_band":
                 exp -= float(c.get("rate") or 0.0)
         out.append({"start": int(ts), "duration_s": step_s, "import": round(imp, 6),
-                    "export": round(exp, 6), "band": band, "demand_rate": demand})
+                    "export": round(exp, 6), "band": band, "demand_rate": demand,
+                    "price_kind": kind or "static"})
     return out
 
 

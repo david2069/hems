@@ -276,3 +276,36 @@ def test_a_fixed_charge_without_a_description_is_named_from_its_type():
 def test_rates_in_formulas_have_two_to_four_decimals():
     assert [billing._rate(v) for v in (0.3, 1.1, 0.2456, 12.5, 1234.5)] == \
         ["0.30", "1.10", "0.2456", "12.50", "1,234.50"]
+
+
+def test_a_dynamic_profile_prices_from_the_series():
+    """hems#7: a ``pricing.kind: dynamic`` profile has no seasons or default rate; it becomes
+    import and export tariffs priced from the series, so a PriceBook reaches the plan."""
+    from test_outus_v1 import validate
+    from hems import dispatch
+    doc = {"name": "Amber", "country": "AU", "timezone": "Australia/Sydney",
+           "pricing": {"kind": "dynamic", "dynamic": {"source": "ha"}, "seasons": [],
+                       "default_rate": {"buy": None, "sell": None},
+                       "fixed_charges": [{"type": "supply", "frequency": "daily", "rate": 1.1}]}}
+    plan = profile_v1.from_tariff_profile(doc)
+    assert validate(plan) == []
+    assert [t["applies_to"] for t in plan["tariffs"]] == ["general", "export"]
+    assert plan["tariffs"][0]["price_source"] == {"kind": "series", "provider": "ha_entity",
+                                                  "settlement_interval_min": 30}
+    assert plan["charges"][0]["rate"] == 1.1
+    assert dispatch.plan_facts(plan)["dynamic"] is True
+    t0 = int(loc(2026, 12, 2, 16, 0).timestamp())
+    book = PriceBook("amber")
+    book.add([{"start": t0, "duration_s": 1800, "import": 0.42, "export": 0.08, "kind": "forecast"},
+              {"start": t0 + 1800, "duration_s": 1800, "import": -0.02, "export": -0.05,
+               "kind": "forecast"}])
+    s = dispatch.step_prices(plan, t0, 3, 1800, prices=book)
+    assert [(x["import"], x["export"]) for x in s] == [(0.42, 0.08), (-0.02, -0.05), (-0.02, -0.05)]
+    assert [x["price_kind"] for x in s] == ["forecast", "forecast", "estimate"]
+    none = dispatch.step_prices(plan, t0, 1, 1800)[0]                 # no book: nothing priced
+    assert (none["import"], none["price_kind"]) == (0.0, "missing")
+    assert dispatch.step_prices(AU, t0, 1, 1800)[0]["price_kind"] == "static"
+    nem = profile_v1.from_tariff_profile({"pricing": {"kind": "dynamic",
+                                                      "dynamic": {"source": "nem", "region": "NSW1"}}})
+    assert nem["tariffs"][0]["price_source"] == {"kind": "series", "provider": "aemo",
+                                                 "region": "NSW1", "settlement_interval_min": 5}
