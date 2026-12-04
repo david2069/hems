@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -e ".[test]" build
+      - run: pip install -e ".[test,pv]" build
       - run: pytest -q
       - run: |
           tag="${GITHUB_REF_NAME#v}"

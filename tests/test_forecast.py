@@ -186,3 +186,17 @@ def test_a_load_that_ignores_the_weather_learns_no_comfort_band():
     m = forecast.fit_load(_history(12, heat=0.0, cool=0.0, temp=_wave), tz=SYD)
     assert m["comfort"] is None
     assert m["heating_kwh_per_degree"] == 0 and m["cooling_kwh_per_degree"] == 0
+
+
+def test_open_meteo_forecast_asks_for_cloud_cover():
+    """#1039: the forecast carries the cloud cover (%) for the weather overlay and
+    ``hems.solar_pv``; a reply without it parses as before."""
+    p = open_meteo.forecast_params(-33.9, 151.2, tilt=20, azimuth=0, days=3)
+    assert "cloud_cover" in p["hourly"].split(",") and p["forecast_days"] == 3
+    a = open_meteo.archive_params(-33.9, 151.2, start="2026-01-01", end="2026-01-31",
+                                  tilt=20, azimuth=0)
+    assert "cloud_cover" not in a["hourly"]
+    raw = {"utc_offset_seconds": 0, "hourly": {
+        "time": ["2026-11-17T00:00"], "global_tilted_irradiance": [10.0],
+        "temperature_2m": [15.0], "cloud_cover": [62]}}
+    assert open_meteo.parse_hourly(raw)[0]["cloud_pct"] == 62
