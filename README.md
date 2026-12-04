@@ -7,6 +7,7 @@ OUTUS bills with every line explained.
 - **Implements:** OUTUS v1 (electricity). The spec is published separately; hems is one
   implementation of it.
 - **Python ≥ 3.11, no I/O.** One dependency, `tzdata`, so time zones work on any image.
+  One optional extra, `pv` (`pip install "hems[pv]"`), adds pvlib for `hems.solar_pv`.
   Callers supply readings, prices and the plan, and store the results. I/O adapters (such as
   Open-Meteo) are separate modules under `hems.adapters`.
 - **Used by:** the FranklinWH Direct Connect and Modbus bridges.
@@ -24,10 +25,12 @@ OUTUS bills with every line explained.
 | `hems.forecast` | solar (irradiance × kWp, cell temperature, self-calibration), the load model (calendar × season, comfort band, cold start, hour-of-day and baseline fallbacks), battery temperature limit, walk-forward backtest, HAEO publishing |
 | `hems.loads` | HEMS setup: device types (value → label), always-on load and usage periods to confirm, heavy loads and EV charger checked against capabilities, expected hours, soak trigger |
 | `hems.dispatch` | Smart Dispatch: the questions to ask once a plan is entered (target: Emergency Backup only, TOU, lowest cost with demand charges, self-consumption, most export earnings; SoC band; grid charging and export allowed, limited or prohibited), prices per step from a plan (and a `PriceBook` for a dynamic plan, with where each price came from), a 24-hour SoC plan by dynamic programming (never worse than self-consumption), the action now |
-| `hems.adapters.open_meteo` | Open-Meteo forecast and archive: irradiance and temperature rows (does network I/O) |
+| `hems.model` | the next hours from now, hour by hour: solar, load, battery kW (+ charge / − discharge) and SoC, grid import and export, cost and credit, under Self-Consumption, Time-of-Use windows, Emergency Backup or a Smart Dispatch plan; totals and the assumptions used. One battery model with `hems.dispatch` (`battery_step`) |
+| `hems.solar_pv` | optional, with the `pv` extra (pvlib): the weather on a solar forecast, the cell temperature from the air temperature (Faiman) and, for hours with no forecast, solar from the cloud cover (clear sky × cloud). Without pvlib the forecast is returned unchanged, with a note |
+| `hems.adapters.open_meteo` | Open-Meteo forecast and archive: irradiance and temperature rows, and the forecast's cloud cover (does network I/O) |
 
 ```
-pip install -e ".[test]"
+pip install -e ".[test]"        # add ,pv to run the pvlib tests too
 pytest
 ```
 

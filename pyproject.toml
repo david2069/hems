@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hems"
-version = "0.3.4"
-description = "An OUTUS v1 engine: plans, the usage ledger, dynamic prices and explainable bills; battery wear, forecasts and HEMS loads"
+version = "0.4.0"
+description = "An OUTUS v1 engine: plans, the usage ledger, dynamic prices and explainable bills; battery wear, forecasts, HEMS loads and the 48-hour model"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -13,6 +13,9 @@ dependencies = ["tzdata"]
 
 [project.optional-dependencies]
 schema = ["jsonschema>=4.18", "referencing", "rfc3339-validator"]
+# hems.solar_pv: the weather on a solar forecast (cell temperature, cloud). pvlib is
+# BSD-3-Clause. 0.16 is the release tested (it needs Python 3.11+, as hems does).
+pv = ["pvlib>=0.16"]
 test = ["pytest", "jsonschema>=4.18", "referencing", "rfc3339-validator"]
 
 [project.urls]

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-05
+
+### Added
+- `hems.model.run`: the next hours modelled from now (#1039 phase 1, FranklinWH Direct
+  Connect Bridge). Per hour: solar, load, battery kW (+ charge / − discharge), SoC at the
+  hour's end, grid import and export (kW and kWh), cost (import × buy price) and credit
+  (export × sell price); `totals` and the `assumptions` used. Modes: Self-Consumption,
+  Time-of-Use (windows with the FranklinWH app's six dispatches, `ACTIONS`), Emergency
+  Backup (charges back up to the reserve, never discharges) and a Smart Dispatch plan
+  (self-consumption after it). It keeps the reserve, the power limits and the round trip
+  (given, else `hems.wear.efficiency`'s median, else 90 %). Steps of 15 minutes inside
+  each hour, so a window that starts on the half hour counts from there.
+- `hems.dispatch.battery_step`: one battery step (power limits, SoC band, round trip),
+  now used by Smart Dispatch's self-consumption and by `hems.model`: one battery model.
+- `hems.solar_pv` and the optional `pv` extra (`pvlib>=0.16`, BSD-3-Clause): with the array
+  known, an hour with a forecast and a temperature gets pvlib's Faiman cell temperature in
+  place of the NOCT one; an hour with no forecast and a cloud cover is modelled (Ineichen
+  clear sky × cloud, Erbs, isotropic sky, PVWatts). Without pvlib it imports, and
+  `adjust` returns the forecast unchanged with a note. CI runs the tests with and without
+  the extra.
+- `hems.adapters.open_meteo`: the forecast asks for `cloud_cover`, parsed as `cloud_pct`
+  (the archive request is unchanged; a reply without it parses as before).
+
 ## [0.3.4] — 2026-12-01
 
 ### Changed

@@ -379,14 +379,28 @@ class _Model:
         deficit, within the SoC band and power limits."""
         s, h = self.steps[t], self.h(t)
         surplus = float(s.get("solar_kw") or 0.0) - float(s.get("load_kw") or 0.0)
-        emin, emax = self.cap * self.min_soc / 100, self.cap * self.max_soc / 100
-        if surplus > 0:
-            return max(0.0, min(surplus * h, self.pc * h, max(0.0, emax - e) / self.eta)
-                       * self.eta)
-        if self.no_discharge:
+        if surplus <= 0 and self.no_discharge:
             return 0.0
-        return -max(0.0, min(-surplus * h, self.pd * h, max(0.0, e - emin) * self.eta)
-                    / self.eta)
+        return battery_step(e, surplus, h, capacity_kwh=self.cap, min_soc_pct=self.min_soc,
+                            max_soc_pct=self.max_soc, max_charge_kw=self.pc,
+                            max_discharge_kw=self.pd, eta=self.eta)
+
+
+def battery_step(e_kwh: float, kw: float, hours: float, *, capacity_kwh: float,
+                 min_soc_pct: float, max_soc_pct: float, max_charge_kw: float,
+                 max_discharge_kw: float, eta: float) -> float:
+    """The battery's stored-energy change (kWh) over ``hours`` when ``kw`` is asked of it at
+    its terminals (+ charge / − discharge), from ``e_kwh`` stored: within the power limits
+    and the SoC band, with the one-way efficiency ``eta`` (√ round trip) each way. The one
+    battery model: Smart Dispatch's self-consumption and :mod:`hems.model` both use it."""
+    emin, emax = capacity_kwh * min_soc_pct / 100, capacity_kwh * max_soc_pct / 100
+    if kw > 0:
+        return max(0.0, min(kw * hours, max_charge_kw * hours, max(0.0, emax - e_kwh) / eta)
+                   * eta)
+    if kw < 0:
+        return -max(0.0, min(-kw * hours, max_discharge_kw * hours,
+                             max(0.0, e_kwh - emin) * eta) / eta)
+    return 0.0
 
 
 def _evaluate(m: _Model, es: list[float], native: bool) -> dict:
